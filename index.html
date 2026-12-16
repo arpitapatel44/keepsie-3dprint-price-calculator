@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Print Price Calculator (local copy)</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#667085;--line:#e3e6eb;--accent:#e4572e;--good:#1a7f4b}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--text:#eceef2;--muted:#9aa3b2;--line:#2c313a;--accent:#ff7a52;--good:#4cc38a}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding:20px}
+.wrap{max-width:760px;margin:0 auto}
+h1{margin:0 0 4px;font-size:1.7rem}
+p.sub{margin:0 0 20px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+input{width:100%;padding:10px;font-size:1rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)}
+details summary{cursor:pointer;font-weight:600;margin-bottom:12px}
+.hero{text-align:center}
+.hero .big{font-size:2.6rem;font-weight:700;color:var(--accent)}
+.hero .small{color:var(--muted)}
+table{width:100%;border-collapse:collapse}
+td{padding:8px 0;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+tr.total td{font-weight:700;border-bottom:none}
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tier h3{margin:0;font-size:1rem}
+.tier .d{color:var(--muted);font-size:.85rem;margin-bottom:6px}
+.tier .p{font-size:1.6rem;font-weight:700}
+.tier .pr{color:var(--good);font-size:.9rem}
+.note{color:var(--muted);font-size:.85rem}
+.formulas{margin:0 0 12px;padding-left:20px;line-height:1.7}
+.faq p{margin:0 0 14px;line-height:1.5}
+.faq p:last-child{margin-bottom:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Price your print right</h1>
+  <p class="sub">Enter the weight and print time. Your real cost and selling price show up below.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div><label>Weight (grams)</label><input id="weight" type="number" value="50" min="0" step="any"></div>
+      <div><label>Print time (hours)</label><input id="hours" type="number" value="4" min="0" step="any"></div>
+      <div><label>Filament cost (₹ per kg)</label><input id="filament" type="number" value="1000" min="0" step="any"></div>
+      <div><label>Packaging (₹ per piece)</label><input id="packaging" type="number" value="20" min="0" step="any"></div>
+      <div><label>Finishing (minutes)</label><input id="finishing" type="number" value="20" min="0" step="any"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>Printer and electricity settings</summary>
+      <div class="grid">
+        <div><label>Printer price (₹)</label><input id="printerPrice" type="number" value="25000" min="0" step="any"></div>
+        <div><label>Printer lifespan (hours)</label><input id="lifespan" type="number" value="5000" min="1" step="any"></div>
+        <div><label>Printer power (watts)</label><input id="watts" type="number" value="100" min="0" step="any"></div>
+        <div><label>Electricity rate (₹ per unit)</label><input id="rate" type="number" value="8" min="0" step="any"></div>
+        <div><label>Failure buffer (%)</label><input id="failure" type="number" value="10" min="0" step="any"></div>
+        <div><label>Your time (₹ per hour)</label><input id="hourly" type="number" value="50" min="0" step="any"></div>
+      </div>
+    </details>
+    <details>
+      <summary>Pricing rules (my reconstruction, editable)</summary>
+      <div class="grid">
+        <div><label>Wholesale = cost × </label><input id="mWho" type="number" value="2" step="any"></div>
+        <div><label>Retail = cost × </label><input id="mRet" type="number" value="3" step="any"></div>
+        <div><label>Custom = retail × </label><input id="mCus" type="number" value="1.3333" step="any"></div>
+      </div>
+      <p class="note">Wholesale rounds to the nearest ₹10. Retail and custom round up to the next price ending in 9.</p>
+    </details>
+  </div>
+
+  <div class="card hero">
+    <div class="small">Sell directly to customers at</div>
+    <div class="big" id="heroPrice">–</div>
+    <div class="small" id="heroSub">–</div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;font-size:1.1rem">Where the real cost comes from</h2>
+    <table>
+      <tr><td>Plastic</td><td id="cPlastic"></td></tr>
+      <tr><td>Electricity</td><td id="cElec"></td></tr>
+      <tr><td>Printer wear</td><td id="cWear"></td></tr>
+      <tr><td>Failure buffer</td><td id="cFail"></td></tr>
+      <tr><td>Finishing time</td><td id="cFinish"></td></tr>
+      <tr><td>Packaging</td><td id="cPack"></td></tr>
+      <tr class="total"><td>Total cost</td><td id="cTotal"></td></tr>
+    </table>
+  </div>
+
+  <div class="tiers">
+    <div class="card tier"><h3>Wholesale</h3><div class="d">Shops and resellers, 10+ pieces</div><div class="p" id="pWho"></div><div class="pr" id="prWho"></div></div>
+    <div class="card tier"><h3>Retail</h3><div class="d">Instagram, WhatsApp, direct customers</div><div class="p" id="pRet"></div><div class="pr" id="prRet"></div></div>
+    <div class="card tier"><h3>Custom</h3><div class="d">With a name, photo or one-off design</div><div class="p" id="pCus"></div><div class="pr" id="prCus"></div></div>
+  </div>
+
+  <div class="card">
+    <div id="breakeven"></div>
+    <p class="note" style="margin-bottom:0">Never sell below wholesale. Below that, you're the one working for free.</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;font-size:1.1rem">How the cost is calculated (formulas)</h2>
+    <ul class="formulas">
+      <li><b>Plastic</b> = grams ÷ 1000 × ₹ per kg</li>
+      <li><b>Electricity</b> = hours × watts ÷ 1000 × rate per unit</li>
+      <li><b>Printer wear</b> = printer price ÷ lifespan hours × print hours</li>
+      <li><b>Failure buffer</b> = failure % of (plastic + electricity + printer wear)</li>
+      <li><b>Finishing</b> = minutes ÷ 60 × your hourly rate</li>
+      <li><b>Packaging</b> = fixed ₹ per piece</li>
+      <li><b>Real cost</b> = all of the above added together</li>
+      <li><b>Selling price</b> = real cost × a multiplier (wholesale about 2×, retail about 3×, custom about 4×), rounded to a neat price</li>
+    </ul>
+    <p class="note" style="margin-bottom:0">Wholesale, retail and custom multipliers are editable under "Pricing rules" above.</p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;font-size:1.1rem">If a customer asks "why this price?"</h2>
+    <div class="faq">
+      <p><b>What am I paying for?</b><br>The filament used for your item, machine and electricity cost, the time spent cleaning and finishing it, and packaging. It is not just plastic weight.</p>
+      <p><b>Why is it more than the cost of the plastic?</b><br>Plastic is only about 40–45% of the real cost. The printer wears out with every hour of printing, prints sometimes fail and have to be redone, and each piece needs hand finishing before it is ready to send.</p>
+      <p><b>Why do some prints fail and why are you charging for it?</b><br>A small share of prints fail (layer shifts, warping, stringing). A small failure allowance is built into every price so you never get a lower-quality piece just to save money.</p>
+      <p><b>Why is a bigger or longer print more expensive?</b><br>It uses more filament and keeps the printer busy for more hours. Both increase the cost directly.</p>
+      <p><b>What is the difference between wholesale, retail and custom?</b><br><b>Wholesale</b> is for shops and resellers buying 10 or more pieces, so the price per piece is lower. <b>Retail</b> is the normal price for a single piece. <b>Custom</b> is for personalised work like names, photos or one-off designs, which needs extra design and setup time.</p>
+      <p><b>Can you give a discount?</b><br>Bulk orders (10+) get wholesale pricing. For single pieces the price is already close to the real cost plus a fair margin, so there is little room to reduce it.</p>
+      <p><b>Can I get it cheaper elsewhere?</b><br>Cheaper listings usually skip finishing, use thinner or lower-quality filament, or do not account for failed prints. Each piece here is cleaned, checked and packed before delivery.</p>
+    </div>
+  </div>
+
+  <p class="note">Local copy rebuilt from the visible inputs and outputs of the SIAS 3D Studio calculator. The original source code was not available, so the formulas are inferred and match its displayed example (₹117 cost, ₹230 / ₹359 / ₹479).</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const n = id => parseFloat($(id).value) || 0;
+const rs = v => "₹" + Math.round(v).toLocaleString("en-IN");
+const ceil9 = v => Math.ceil((v - 9) / 10) * 10 + 9;
+
+function calc(){
+  const plastic = n("weight") / 1000 * n("filament");
+  const elec = n("hours") * n("watts") / 1000 * n("rate");
+  const wear = n("printerPrice") / Math.max(n("lifespan"), 1) * n("hours");
+  const fail = (plastic + elec + wear) * n("failure") / 100;
+  const finish = n("finishing") / 60 * n("hourly");
+  const pack = n("packaging");
+  const total = plastic + elec + wear + fail + finish + pack;
+
+  const who = Math.round(total * n("mWho") / 10) * 10;
+  const ret = ceil9(total * n("mRet"));
+  const cus = ceil9(ret * n("mCus"));
+
+  $("cPlastic").textContent = rs(plastic);
+  $("cElec").textContent = rs(elec);
+  $("cWear").textContent = rs(wear);
+  $("cFail").textContent = rs(fail);
+  $("cFinish").textContent = rs(finish);
+  $("cPack").textContent = rs(pack);
+  $("cTotal").textContent = rs(total);
+
+  $("heroPrice").textContent = rs(ret);
+  $("heroSub").textContent = "Real cost " + rs(total) + " — profit " + rs(ret - total) + " per piece";
+
+  $("pWho").textContent = rs(who);  $("prWho").textContent = "Profit " + rs(who - total) + " per piece";
+  $("pRet").textContent = rs(ret);  $("prRet").textContent = "Profit " + rs(ret - total) + " per piece";
+  $("pCus").textContent = rs(cus);  $("prCus").textContent = "Profit " + rs(cus - total) + " per piece";
+
+  const profit = ret - total;
+  $("breakeven").innerHTML = profit > 0
+    ? "Sell <b>" + Math.ceil(n("printerPrice") / profit) + " pieces</b> at retail and the printer has paid for itself."
+    : "At these numbers retail price does not cover your cost.";
+}
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", calc));
+calc();
+</script>
+</body>
+</html>
